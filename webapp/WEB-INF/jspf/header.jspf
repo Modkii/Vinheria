@@ -1,0 +1,24 @@
+<header class="navbar">
+    <div class="container navbar-inner">
+        <a class="logo" href="${pageContext.request.contextPath}/index.jsp" aria-label="Vinheria Agnello - Página Inicial">
+            <img class="logo-image" src="${pageContext.request.contextPath}/images/logo1.png" alt="Logo Vinheria Agnello">
+            <span class="logo-text">Vinheria Agnello</span>
+        </a>
+
+        <input class="nav-toggle" type="checkbox" id="nav-toggle">
+        <label class="nav-toggle-button" for="nav-toggle" aria-label="Abrir menu">
+            <span></span>
+            <span></span>
+            <span></span>
+        </label>
+
+        <nav class="nav-menu" aria-label="Navegação principal">
+            <ul class="nav-links">
+                <li><a href="${pageContext.request.contextPath}/index.jsp">Home</a></li>
+                <li><a href="${pageContext.request.contextPath}/produtos.jsp">Produtos</a></li>
+                <li><a href="${pageContext.request.contextPath}/carrinho.jsp">Carrinho</a></li>
+                <li class="nav-cta"><a href="${pageContext.request.contextPath}/login.jsp">Login</a></li>
+            </ul>
+        </nav>
+    </div>
+</header>
