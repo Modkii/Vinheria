@@ -11,7 +11,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Vinheria Agnello | Rótulos Premium</title>
-    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/styles.css?v=20260414-5">
 </head>
 <body>
     <%
@@ -44,13 +44,18 @@
 
     <main>
         <section class="hero">
-            <div class="container hero-content">
-                <p class="eyebrow">Seleção exclusiva</p>
-                <h1>Elegância em cada taça</h1>
-                <p>Na Vinheria Agnello, cada rótulo é escolhido para proporcionar uma experiência sofisticada e memorável.</p>
-                <div class="hero-actions">
-                    <a class="btn btn-primary" href="produtos.jsp">Explorar Vinhos</a>
-                    <a class="btn btn-secondary" href="cadastro.jsp">Criar Conta</a>
+            <div class="container hero-layout">
+                <div class="hero-content">
+                    <p class="eyebrow">Seleção exclusiva</p>
+                    <h1>Elegância em cada taça</h1>
+                    <p>Na Vinheria Agnello, cada rótulo é escolhido para proporcionar uma experiência sofisticada e memorável.</p>
+                    <div class="hero-actions">
+                        <a class="btn btn-primary" href="produtos.jsp">Explorar Vinhos</a>
+                        <a class="btn btn-secondary" href="cadastro.jsp">Criar Conta</a>
+                    </div>
+                </div>
+                <div class="hero-visual" aria-hidden="true">
+                    <img src="<%= basePath %>/images/logo2.png?v=20260414-2" onerror="this.onerror=null;this.src='images/logo2.png?v=20260414-2';" alt="Logo Vinheria Agnello">
                 </div>
             </div>
         </section>
@@ -68,7 +73,9 @@
                             Vinho vinho = destaques.get(i);
                     %>
                     <article class="wine-card reveal">
-                        <img src="<%= vinho.getImagem() %>" alt="<%= vinho.getNome() %>">
+                        <div class="wine-card-image">
+                            <img src="<%= vinho.getImagem() %>" alt="<%= vinho.getNome() %>">
+                        </div>
                         <div class="card-body">
                             <h3><%= vinho.getNome() %></h3>
                             <p><%= vinho.getDescricaoCurta() %></p>

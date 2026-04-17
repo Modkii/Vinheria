@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cadastro | Vinheria Agnello</title>
-    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/styles.css?v=20260414-8">
 </head>
 <body>
     <%
@@ -68,6 +68,9 @@
                     <li>Rastreamento de pedidos</li>
                     <li>Listas de favoritos por ocasião</li>
                 </ul>
+                <div class="auth-logo-spot">
+                    <img src="<%= basePath %>/images/logo2.png?v=20260414-7" alt="Logo Vinheria Agnello">
+                </div>
             </aside>
         </div>
     </main>

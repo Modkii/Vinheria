@@ -4,9 +4,9 @@ Projeto web JSP pronto para execução local no Apache Tomcat.
 
 ## Requisitos
 
-- Java 17+
+- Java 8+ (recomendado Java 17 ou 21)
 - Maven 3.8+
-- Tomcat 10.1+ (usa namespace `jakarta.*`)
+- Tomcat 9+
 
 ## Build do WAR
 
@@ -25,7 +25,39 @@ Artefato gerado:
 1. Copie `target/vinheria-agnello.war` para a pasta `webapps` do Tomcat.
 2. Inicie o Tomcat.
 3. Acesse:
-   - `http://localhost:8080/vinheria-agnello/`
+   - `http://localhost:<porta-do-connector>/vinheria-agnello/`
+
+Observação: neste ambiente, o `server.xml` do Tomcat está configurado com porta `2525`.
+
+## Diagnóstico rápido de startup (Windows)
+
+Se o Tomcat "crasha" ao subir, normalmente é porque já existe outra instância em execução usando as mesmas portas.
+
+1. Verifique portas em uso:
+
+```powershell
+Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in 2525,8005,8080 } | Select-Object LocalPort,OwningProcess
+```
+
+2. Descubra o processo dono da porta:
+
+```powershell
+Get-CimInstance Win32_Process -Filter "ProcessId=<PID>" | Select-Object ProcessId,Name,CommandLine
+```
+
+3. Se estiver usando serviço do Windows, prefira controlar só por serviço (evite abrir uma segunda instância manual):
+
+```powershell
+Get-Service Tomcat9
+Stop-Service Tomcat9
+Start-Service Tomcat9
+```
+
+4. Refaça o deploy com build limpo:
+
+```powershell
+mvn clean package
+```
 
 ## Estrutura atual
 

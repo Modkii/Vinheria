@@ -27,7 +27,7 @@ public final class CatalogoVinhos {
             2018,
             "Itália",
             750,
-            "images/vinho-barolo.jpg"
+            "images/vinho-barolo.png"
         ));
 
         vinhos.add(new Vinho(
@@ -40,7 +40,7 @@ public final class CatalogoVinhos {
             2021,
             "Chile",
             750,
-            "images/vinho-chardonnay.jpg"
+            "images/vinho-chardonnay.png"
         ));
 
         vinhos.add(new Vinho(
@@ -53,7 +53,7 @@ public final class CatalogoVinhos {
             2020,
             "Argentina",
             750,
-            "images/vinho-malbec.jpg"
+            "images/vinho-malbec.png"
         ));
 
         vinhos.add(new Vinho(
@@ -66,7 +66,7 @@ public final class CatalogoVinhos {
             2022,
             "França",
             750,
-            "images/vinho-rose.jpg"
+            "images/vinho-rose.png"
         ));
 
         vinhos.add(new Vinho(
@@ -79,7 +79,7 @@ public final class CatalogoVinhos {
             2019,
             "Portugal",
             750,
-            "images/vinho-douro.jpg"
+            "images/vinho-douro.png"
         ));
 
         vinhos.add(new Vinho(
@@ -92,7 +92,7 @@ public final class CatalogoVinhos {
             2020,
             "Brasil",
             750,
-            "images/vinho-cabernet.jpg"
+            "images/vinho-cabernet.png"
         ));
 
         VINHOS = Collections.unmodifiableList(vinhos);

@@ -4,6 +4,7 @@
 <%@ page import="java.util.List" %>
 <%
     List<Vinho> vinhos = CatalogoVinhos.listarTodos();
+    String assetVersion = "20260414-4";
 %>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -11,7 +12,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Produtos | Vinheria Agnello</title>
-    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/styles.css?v=20260414-6">
 </head>
 <body>
     <%
@@ -52,7 +53,9 @@
             <div class="cards-grid">
                 <% for (Vinho vinho : vinhos) { %>
                 <article class="wine-card reveal">
-                    <img src="<%= vinho.getImagem() %>" alt="<%= vinho.getNome() %>">
+                    <div class="wine-card-image">
+                        <img src="<%= vinho.getImagem() %>?v=<%= assetVersion %>" alt="<%= vinho.getNome() %>">
+                    </div>
                     <div class="card-body">
                         <h3><%= vinho.getNome() %></h3>
                         <p><%= vinho.getDescricaoCurta() %></p>

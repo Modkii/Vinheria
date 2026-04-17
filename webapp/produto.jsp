@@ -10,6 +10,7 @@
     }
 
     Optional<Vinho> vinhoOpt = CatalogoVinhos.buscarPorId(id);
+    String assetVersion = "20260414-4";
 %>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -17,7 +18,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Detalhe do Produto | Vinheria Agnello</title>
-    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/styles.css?v=20260414-5">
 </head>
 <body>
     <%
@@ -54,7 +55,7 @@
                 Vinho vinho = vinhoOpt.get();
             %>
             <article class="product-detail reveal">
-                <img class="product-image" src="<%= vinho.getImagem() %>" alt="<%= vinho.getNome() %>">
+                <img class="product-image" src="<%= vinho.getImagem() %>?v=<%= assetVersion %>" alt="<%= vinho.getNome() %>">
                 <div class="product-content">
                     <p class="eyebrow">Rótulo selecionado</p>
                     <h1><%= vinho.getNome() %></h1>

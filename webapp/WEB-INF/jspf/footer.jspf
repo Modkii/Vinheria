@@ -4,3 +4,699 @@
         <p class="footer-note">Preparado para futura integração com autenticação e dados em cloud.</p>
     </div>
 </footer>
+<script type="module">
+    import { getApp, getApps, initializeApp } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
+    import { getAnalytics, isSupported as analyticsIsSupported } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-analytics.js";
+    import {
+        browserLocalPersistence,
+        createUserWithEmailAndPassword,
+        getAuth,
+        onAuthStateChanged,
+        setPersistence,
+        signInWithEmailAndPassword,
+        signOut
+    } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
+    import {
+        doc,
+        getDoc,
+        getFirestore,
+        serverTimestamp,
+        setDoc
+    } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyCnYWPS8YdUDzWe6Kj2E-19UgDwTZYVqrY",
+        authDomain: "vinheria-agnello-aa3e1.firebaseapp.com",
+        projectId: "vinheria-agnello-aa3e1",
+        storageBucket: "vinheria-agnello-aa3e1.firebasestorage.app",
+        messagingSenderId: "1014282323184",
+        appId: "1:1014282323184:web:94f5db3343667acaec6e35",
+        measurementId: "G-5MSZBKDXNJ"
+    };
+
+    const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const persistenceReady = setPersistence(auth, browserLocalPersistence).catch(() => {
+    });
+    const UID_STORAGE_KEY = "firebaseUid";
+    const LOGIN_PAGE = "login.jsp";
+    const POST_LOGIN_PAGE = "index.jsp";
+    const PRODUCT_PAGE = "produto.jsp";
+    const CART_PAGE = "carrinho.jsp";
+    const AUTH_PAGES = new Set(["login.jsp", "cadastro.jsp"]);
+    const CARTS_COLLECTION = "carrinhos";
+
+    let cartOwnerUid = null;
+    let cartLoadedUid = null;
+    let cartItems = [];
+    let cartLoadPromise = null;
+
+    analyticsIsSupported()
+        .then((supported) => {
+            if (supported) {
+                getAnalytics(app);
+            }
+        })
+        .catch(() => {
+        });
+
+    function getCurrentPage() {
+        const lastSegment = window.location.pathname.split("/").pop();
+        return lastSegment && lastSegment.length > 0 ? lastSegment : POST_LOGIN_PAGE;
+    }
+
+    function isAuthPage() {
+        return AUTH_PAGES.has(getCurrentPage());
+    }
+
+    function redirectTo(page) {
+        if (getCurrentPage() !== page) {
+            window.location.replace(page);
+        }
+    }
+
+    function saveLoggedUser(user) {
+        if (user && user.uid) {
+            localStorage.setItem(UID_STORAGE_KEY, user.uid);
+            return;
+        }
+        localStorage.removeItem(UID_STORAGE_KEY);
+    }
+
+    function toMessage(error) {
+        switch (error && error.code) {
+            case "auth/no-current-user":
+                return "Você precisa entrar na sua conta para continuar.";
+            case "auth/email-already-in-use":
+                return "Este e-mail já está cadastrado.";
+            case "auth/invalid-email":
+                return "E-mail inválido.";
+            case "auth/weak-password":
+                return "Senha fraca. Use pelo menos 6 caracteres.";
+            case "auth/invalid-credential":
+            case "auth/user-not-found":
+            case "auth/wrong-password":
+                return "E-mail ou senha inv\u00E1lidos.";
+            case "auth/too-many-requests":
+                return "Muitas tentativas. Tente novamente em alguns minutos.";
+            case "auth/network-request-failed":
+                return "Falha de conexão. Verifique sua internet e tente novamente.";
+            case "permission-denied":
+                return "Sem permissão para acessar o carrinho.";
+            case "unavailable":
+                return "Serviço temporariamente indisponível. Tente novamente.";
+            default:
+                return "Não foi possível concluir a autenticação.";
+        }
+    }
+
+    function parsePrice(value) {
+        if (typeof value === "number" && Number.isFinite(value)) {
+            return value;
+        }
+
+        const raw = String(value || "").trim();
+        if (!raw) {
+            return 0;
+        }
+
+        let normalized = raw.replace(/[^\d,.-]/g, "");
+
+        if (normalized.includes(",") && normalized.includes(".")) {
+            if (normalized.lastIndexOf(",") > normalized.lastIndexOf(".")) {
+                normalized = normalized.replace(/\./g, "").replace(",", ".");
+            } else {
+                normalized = normalized.replace(/,/g, "");
+            }
+        } else if (normalized.includes(",")) {
+            normalized = normalized.replace(",", ".");
+        }
+
+        const parsed = Number.parseFloat(normalized);
+        return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    }
+
+    function formatPrice(value) {
+        const amount = Number.isFinite(value) ? value : 0;
+        return `R$ ${amount.toLocaleString("pt-BR", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        })}`;
+    }
+
+    function escapeHtml(value) {
+        return String(value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/\"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function normalizeCartItem(item) {
+        if (!item || item.id === undefined || item.id === null || item.id === "") {
+            return null;
+        }
+
+        const numericId = Number(item.id);
+        const id = Number.isFinite(numericId) ? numericId : String(item.id);
+        const nome = String(item.nome || `Produto ${id}`).trim() || `Produto ${id}`;
+        const preco = parsePrice(item.preco);
+
+        let quantidade = Number.parseInt(String(item.quantidade ?? 1), 10);
+        if (!Number.isFinite(quantidade) || quantidade <= 0) {
+            quantidade = 1;
+        }
+
+        return {
+            id,
+            nome,
+            quantidade,
+            preco
+        };
+    }
+
+    function getCartDocRef(uid) {
+        return doc(db, CARTS_COLLECTION, uid);
+    }
+
+    async function loadCartFromFirestore(uid) {
+        const snapshot = await getDoc(getCartDocRef(uid));
+        if (!snapshot.exists()) {
+            return [];
+        }
+
+        const data = snapshot.data() || {};
+        if (!Array.isArray(data.items)) {
+            return [];
+        }
+
+        return data.items
+            .map((item) => normalizeCartItem(item))
+            .filter((item) => item !== null);
+    }
+
+    async function ensureCartLoaded(uid) {
+        if (cartLoadedUid === uid) {
+            return cartItems;
+        }
+
+        if (!cartLoadPromise) {
+            cartLoadPromise = loadCartFromFirestore(uid)
+                .then((items) => {
+                    cartItems = items;
+                    cartLoadedUid = uid;
+                    return cartItems;
+                })
+                .finally(() => {
+                    cartLoadPromise = null;
+                });
+        }
+
+        return cartLoadPromise;
+    }
+
+    async function saveCartToFirestore(uid = cartOwnerUid) {
+        if (!uid) {
+            throw { code: "auth/no-current-user" };
+        }
+
+        await setDoc(
+            getCartDocRef(uid),
+            {
+                uid,
+                items: cartItems,
+                updatedAt: serverTimestamp()
+            },
+            { merge: true }
+        );
+    }
+
+    async function addProductToCart(product) {
+        const user = auth.currentUser;
+        if (!user) {
+            throw { code: "auth/no-current-user" };
+        }
+
+        await ensureCartLoaded(user.uid);
+
+        const normalized = normalizeCartItem(product);
+        if (!normalized) {
+            return cartItems;
+        }
+
+        const index = cartItems.findIndex((item) => String(item.id) === String(normalized.id));
+        if (index >= 0) {
+            const atual = cartItems[index];
+            cartItems[index] = {
+                ...atual,
+                nome: normalized.nome,
+                preco: normalized.preco,
+                quantidade: atual.quantidade + normalized.quantidade
+            };
+        } else {
+            cartItems.push(normalized);
+        }
+
+        await saveCartToFirestore(user.uid);
+        return cartItems;
+    }
+
+    async function removeProductFromCart(productId) {
+        const user = auth.currentUser;
+        if (!user) {
+            throw { code: "auth/no-current-user" };
+        }
+
+        await ensureCartLoaded(user.uid);
+        cartItems = cartItems.filter((item) => String(item.id) !== String(productId));
+        await saveCartToFirestore(user.uid);
+        return cartItems;
+    }
+
+    async function updateProductQuantity(productId, quantity, options = {}) {
+        const user = auth.currentUser;
+        if (!user) {
+            throw { code: "auth/no-current-user" };
+        }
+
+        await ensureCartLoaded(user.uid);
+
+        let parsedQuantity = Number.parseInt(String(quantity), 10);
+        if (!Number.isFinite(parsedQuantity)) {
+            parsedQuantity = 0;
+        }
+
+        cartItems = cartItems.reduce((acc, item) => {
+            if (String(item.id) !== String(productId)) {
+                acc.push(item);
+                return acc;
+            }
+
+            if (parsedQuantity > 0) {
+                acc.push({
+                    ...item,
+                    quantidade: parsedQuantity
+                });
+            }
+            return acc;
+        }, []);
+
+        if (!options.skipSave) {
+            await saveCartToFirestore(user.uid);
+        }
+
+        return cartItems;
+    }
+
+    async function registerWithEmailPassword(email, password) {
+        await persistenceReady;
+        const credential = await createUserWithEmailAndPassword(auth, email, password);
+        saveLoggedUser(credential.user);
+        return credential.user;
+    }
+
+    async function loginWithEmailPassword(email, password) {
+        await persistenceReady;
+        const credential = await signInWithEmailAndPassword(auth, email, password);
+        saveLoggedUser(credential.user);
+        return credential.user;
+    }
+
+    async function logoutUser() {
+        await signOut(auth);
+        saveLoggedUser(null);
+        redirectTo(LOGIN_PAGE);
+    }
+
+    function updateLoginLink(loggedIn) {
+        const links = document.querySelectorAll('a[href$="/login.jsp"], a[href$="login.jsp"]');
+
+        links.forEach((link) => {
+            if (!link.dataset.originalHref) {
+                link.dataset.originalHref = link.getAttribute("href") || LOGIN_PAGE;
+            }
+            if (!link.dataset.originalText) {
+                link.dataset.originalText = (link.textContent || "Login").trim();
+            }
+
+            if (loggedIn) {
+                link.textContent = "Sair";
+                link.setAttribute("href", "#");
+
+                if (!link.dataset.logoutBound) {
+                    link.addEventListener("click", async (event) => {
+                        event.preventDefault();
+                        try {
+                            await logoutUser();
+                        } catch (error) {
+                            alert(toMessage(error));
+                        }
+                    });
+                    link.dataset.logoutBound = "true";
+                }
+                return;
+            }
+
+            link.textContent = link.dataset.originalText;
+            link.setAttribute("href", link.dataset.originalHref);
+        });
+    }
+
+    function bindLoginForm() {
+        const form = document.querySelector("form.auth-form");
+        const emailInput = document.querySelector("#email");
+        const passwordInput = document.querySelector("#senha");
+
+        if (!form || !emailInput || !passwordInput) {
+            return;
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            try {
+                await loginWithEmailPassword(emailInput.value.trim(), passwordInput.value);
+                redirectTo(POST_LOGIN_PAGE);
+            } catch (error) {
+                alert(toMessage(error));
+            }
+        });
+    }
+
+    function bindRegisterForm() {
+        const form = document.querySelector("form.auth-form");
+        const emailInput = document.querySelector("#emailCadastro");
+        const passwordInput = document.querySelector("#senhaCadastro");
+        const confirmPasswordInput = document.querySelector("#confirmacaoSenha");
+
+        if (!form || !emailInput || !passwordInput || !confirmPasswordInput) {
+            return;
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            if (passwordInput.value !== confirmPasswordInput.value) {
+                alert("As senhas não conferem.");
+                confirmPasswordInput.focus();
+                return;
+            }
+
+            try {
+                await registerWithEmailPassword(emailInput.value.trim(), passwordInput.value);
+                redirectTo(POST_LOGIN_PAGE);
+            } catch (error) {
+                alert(toMessage(error));
+            }
+        });
+    }
+
+    function extractProductFromDetailPage(addButton) {
+        if (!addButton) {
+            return null;
+        }
+
+        const buttonHref = addButton.getAttribute("href") || "";
+        const url = new URL(buttonHref, window.location.href);
+        const id = url.searchParams.get("id");
+
+        if (!id) {
+            return null;
+        }
+
+        const name = (document.querySelector(".product-content h1")?.textContent || "").trim();
+        const priceText = (document.querySelector(".price-lg")?.textContent || "").trim();
+
+        return {
+            id,
+            nome: name,
+            preco: parsePrice(priceText),
+            quantidade: 1
+        };
+    }
+
+    function bindProductPageCartButton() {
+        if (getCurrentPage() !== PRODUCT_PAGE) {
+            return;
+        }
+
+        const addButton = document.querySelector('a[href*="carrinho.jsp?acao=add&id="]');
+        if (!addButton || addButton.dataset.firebaseCartBound === "true") {
+            return;
+        }
+
+        addButton.addEventListener("click", async (event) => {
+            event.preventDefault();
+            try {
+                const product = extractProductFromDetailPage(addButton);
+                if (!product) {
+                    alert("Não foi possível identificar o produto selecionado.");
+                    return;
+                }
+
+                await addProductToCart(product);
+                redirectTo(CART_PAGE);
+            } catch (error) {
+                if (error && error.code === "auth/no-current-user") {
+                    redirectTo(LOGIN_PAGE);
+                    return;
+                }
+                alert(toMessage(error));
+            }
+        });
+
+        addButton.dataset.firebaseCartBound = "true";
+    }
+
+    function ensureCartPageElements() {
+        if (getCurrentPage() !== CART_PAGE) {
+            return null;
+        }
+
+        const container = document.querySelector("main.section .container");
+        if (!container) {
+            return null;
+        }
+
+        const heading = container.querySelector(".section-heading");
+        let form = container.querySelector("form.cart-table-wrap");
+        let emptyState = container.querySelector("section.empty-state");
+
+        if (!form) {
+            form = document.createElement("form");
+            form.method = "post";
+            form.action = "carrinho.jsp";
+            form.className = "cart-table-wrap";
+            form.innerHTML = `
+                <input type="hidden" name="acao" value="update">
+                <table class="cart-table">
+                    <thead>
+                        <tr>
+                            <th>Produto</th>
+                            <th>Preço</th>
+                            <th>Quantidade</th>
+                            <th>Subtotal</th>
+                            <th>Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+
+                <div class="cart-actions">
+                    <button class="btn btn-secondary" type="submit">Atualizar quantidades</button>
+                    <div class="cart-total">Total: <strong>R$ 0,00</strong></div>
+                </div>
+            `;
+
+            if (heading && heading.nextSibling) {
+                container.insertBefore(form, heading.nextSibling);
+            } else {
+                container.appendChild(form);
+            }
+        }
+
+        if (!emptyState) {
+            emptyState = document.createElement("section");
+            emptyState.className = "empty-state";
+            emptyState.innerHTML = `
+                <h2>Carrinho vazio</h2>
+                <p>Adicione seus rótulos preferidos para começar.</p>
+                <a class="btn btn-primary" href="produtos.jsp">Ir para produtos</a>
+            `;
+            container.appendChild(emptyState);
+        }
+
+        return {
+            form,
+            emptyState,
+            tbody: form.querySelector("tbody"),
+            totalStrong: form.querySelector(".cart-total strong")
+        };
+    }
+
+    function renderCartPage() {
+        const refs = ensureCartPageElements();
+        if (!refs) {
+            return;
+        }
+
+        if (cartItems.length === 0) {
+            refs.form.style.display = "none";
+            refs.emptyState.style.display = "";
+            return;
+        }
+
+        refs.emptyState.style.display = "none";
+        refs.form.style.display = "";
+
+        refs.tbody.innerHTML = cartItems
+            .map((item) => {
+                const subtotal = item.preco * item.quantidade;
+                const safeId = escapeHtml(item.id);
+
+                return `
+                    <tr>
+                        <td>${escapeHtml(item.nome)}</td>
+                        <td>${formatPrice(item.preco)}</td>
+                        <td>
+                            <input
+                                class="qty-input"
+                                type="number"
+                                min="1"
+                                name="qtd_${safeId}"
+                                value="${item.quantidade}">
+                        </td>
+                        <td>${formatPrice(subtotal)}</td>
+                        <td><a class="text-link danger" href="carrinho.jsp?acao=remove&id=${encodeURIComponent(item.id)}">Remover</a></td>
+                    </tr>
+                `;
+            })
+            .join("");
+
+        const total = cartItems.reduce((sum, item) => sum + (item.preco * item.quantidade), 0);
+        refs.totalStrong.textContent = formatPrice(total);
+    }
+
+    function bindCartPageInteractions() {
+        if (getCurrentPage() !== CART_PAGE) {
+            return;
+        }
+
+        const refs = ensureCartPageElements();
+        if (!refs || refs.form.dataset.firebaseCartBound === "true") {
+            return;
+        }
+
+        refs.form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            try {
+                const user = auth.currentUser;
+                if (!user) {
+                    redirectTo(LOGIN_PAGE);
+                    return;
+                }
+
+                await ensureCartLoaded(user.uid);
+
+                const inputs = refs.form.querySelectorAll("input.qty-input[name^='qtd_']");
+                for (const input of inputs) {
+                    const id = input.name.replace(/^qtd_/, "");
+                    await updateProductQuantity(id, input.value, { skipSave: true });
+                }
+
+                await saveCartToFirestore(user.uid);
+                renderCartPage();
+            } catch (error) {
+                alert(toMessage(error));
+            }
+        });
+
+        refs.form.addEventListener("click", async (event) => {
+            const target = event.target;
+            if (!(target instanceof Element)) {
+                return;
+            }
+
+            const removeLink = target.closest('a[href*="carrinho.jsp?acao=remove&id="]');
+            if (!removeLink) {
+                return;
+            }
+
+            event.preventDefault();
+
+            try {
+                const removeUrl = new URL(removeLink.getAttribute("href") || "", window.location.href);
+                const id = removeUrl.searchParams.get("id");
+                if (!id) {
+                    return;
+                }
+
+                await removeProductFromCart(id);
+                renderCartPage();
+            } catch (error) {
+                alert(toMessage(error));
+            }
+        });
+
+        refs.form.dataset.firebaseCartBound = "true";
+    }
+
+    if (getCurrentPage() === "login.jsp") {
+        bindLoginForm();
+    }
+    if (getCurrentPage() === "cadastro.jsp") {
+        bindRegisterForm();
+    }
+
+    bindProductPageCartButton();
+    bindCartPageInteractions();
+
+    onAuthStateChanged(auth, async (user) => {
+        saveLoggedUser(user);
+        updateLoginLink(Boolean(user));
+
+        if (user) {
+            cartOwnerUid = user.uid;
+            try {
+                await ensureCartLoaded(user.uid);
+            } catch (error) {
+                alert(toMessage(error));
+            }
+
+            if (isAuthPage()) {
+                redirectTo(POST_LOGIN_PAGE);
+                return;
+            }
+
+            if (getCurrentPage() === CART_PAGE) {
+                renderCartPage();
+            }
+            return;
+        }
+
+        cartOwnerUid = null;
+        cartLoadedUid = null;
+        cartItems = [];
+        cartLoadPromise = null;
+
+        if (!isAuthPage()) {
+            redirectTo(LOGIN_PAGE);
+        }
+    });
+
+    window.firebaseAuthClient = {
+        registerWithEmailPassword,
+        loginWithEmailPassword,
+        logoutUser
+    };
+
+    window.firebaseCartClient = {
+        addProductToCart,
+        removeProductFromCart,
+        updateProductQuantity,
+        saveCartToFirestore,
+        loadCartFromFirestore
+    };
+</script>
