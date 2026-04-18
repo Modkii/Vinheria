@@ -20,44 +20,71 @@ Artefato gerado:
 
 - `target/vinheria-agnello.war`
 
-## Deploy no Tomcat
+## Deploy no Tomcat (Windows)
 
-1. Copie `target/vinheria-agnello.war` para a pasta `webapps` do Tomcat.
-2. Inicie o Tomcat.
-3. Acesse:
-   - `http://localhost:<porta-do-connector>/vinheria-agnello/`
+Neste ambiente, o Tomcat está em `C:\Program Files\Apache Software Foundation\Tomcat 9.0` e o conector HTTP está na porta `2525`.
 
-Observação: neste ambiente, o `server.xml` do Tomcat está configurado com porta `2525`.
+URL da aplicação:
 
-## Diagnóstico rápido de startup (Windows)
+- `http://localhost:2525/vinheria-agnello/`
 
-Se o Tomcat "crasha" ao subir, normalmente é porque já existe outra instância em execução usando as mesmas portas.
+### Opção A: deploy limpo (recomendado)
 
-1. Verifique portas em uso:
+Use esta opção quando tiver permissão para parar/iniciar o serviço `Tomcat9`.
 
 ```powershell
+$tomcatBase = "C:\Program Files\Apache Software Foundation\Tomcat 9.0"
+$appName = "vinheria-agnello"
+
+Stop-Service Tomcat9
+Remove-Item -Recurse -Force "$tomcatBase\webapps\$appName" -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force "$tomcatBase\work\Catalina\localhost\$appName" -ErrorAction SilentlyContinue
+Copy-Item ".\target\$appName.war" "$tomcatBase\webapps\$appName.war" -Force
+Start-Service Tomcat9
+```
+
+### Opção B: hot deploy (sem parar serviço)
+
+Use quando não houver permissão para `Stop-Service` no terminal atual.
+
+```powershell
+$tomcatBase = "C:\Program Files\Apache Software Foundation\Tomcat 9.0"
+Copy-Item ".\target\vinheria-agnello.war" "$tomcatBase\webapps\vinheria-agnello.war" -Force
+```
+
+Depois valide no navegador:
+
+- `http://localhost:2525/vinheria-agnello/carrinho.jsp`
+
+## Tomcat não atualiza? (checklist rápido)
+
+1. Gere artefato novo:
+
+```powershell
+mvn clean package
+Get-Item .\target\vinheria-agnello.war | Select-Object FullName,Length,LastWriteTime
+```
+
+2. Verifique se o serviço e a porta estão ativos:
+
+```powershell
+Get-Service Tomcat9
 Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in 2525,8005,8080 } | Select-Object LocalPort,OwningProcess
 ```
 
-2. Descubra o processo dono da porta:
+3. Se o conteúdo antigo persistir, execute a Opção A (deploy limpo).
+
+## Diagnóstico rápido de startup (Windows)
+
+Se o Tomcat "crasha" ao subir, normalmente já existe outra instância em execução usando as mesmas portas.
+
+1. Descubra o processo dono da porta:
 
 ```powershell
 Get-CimInstance Win32_Process -Filter "ProcessId=<PID>" | Select-Object ProcessId,Name,CommandLine
 ```
 
-3. Se estiver usando serviço do Windows, prefira controlar só por serviço (evite abrir uma segunda instância manual):
-
-```powershell
-Get-Service Tomcat9
-Stop-Service Tomcat9
-Start-Service Tomcat9
-```
-
-4. Refaça o deploy com build limpo:
-
-```powershell
-mvn clean package
-```
+2. Prefira controlar o Tomcat apenas por serviço do Windows (evite abrir uma segunda instância manual).
 
 ## Estrutura atual
 
